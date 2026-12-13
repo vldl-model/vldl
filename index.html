@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<noscript><p style="padding:16px;font:18px sans-serif">افتح الملف في Chrome أو Safari عشان المودل يظهر.</p></noscript>
+<title>VLDL 3D model</title>
+<meta name="claude:search" content="Interactive 3D model of a very low density lipoprotein (VLDL) particle with a cutaway core. Rotate, zoom and tap labels to learn about Apo B-100, Apo C-II, Apo E, triglycerides, cholesteryl esters and phospholipids. Looks like a classroom biochemistry model on a stand.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: full-height stage, controls and one info line below */
+:root{--bg:#e9e4da;--fg:#172033;--panel:#fbfaf7;--accent:#1f3d73}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171b24;--fg:#eceef4;--panel:#232937;--accent:#8fb0f0;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#171b24;--fg:#eceef4;--panel:#232937;--accent:#8fb0f0;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;display:flex;flex-direction:column}
+#stage{flex:1;min-height:320px;position:relative;overflow:hidden;touch-action:none}
+canvas{display:block}
+.tag{position:absolute;transform:translate(-50%,-50%);background:#fff;color:#111;border:1px solid #bbb;border-radius:3px;padding:3px 7px;font:600 12px system-ui,sans-serif;white-space:nowrap;cursor:pointer;box-shadow:0 2px 5px #0004}
+footer{padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));background:var(--panel)}
+#info{margin:8px 0;line-height:1.45;height:6em;overflow:auto}
+#where{position:absolute;left:max(16px,env(safe-area-inset-left,0px));top:10px;margin:0;padding:5px 10px;border-radius:6px;background:var(--panel);font-weight:600;pointer-events:none}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;padding:8px 14px;border:1px solid var(--accent);background:transparent;color:var(--fg);border-radius:6px}
+button[aria-pressed="true"]{background:var(--accent);color:var(--panel)}
+button:focus-visible,.tag:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style>
+<div id="stage"><p id="where">VLDL</p></div>
+<footer>
+<div class="row" id="steps" role="group" aria-label="Journey of VLDL"></div>
+<p id="info" aria-live="polite"><b>VLDL</b> carries triglycerides made in the liver to the rest of the body. Drag to rotate, pinch or scroll to zoom, tap a label to learn about it.</p>
+<div class="row"><button id="bP">▶ Play journey</button><button id="bC" aria-pressed="false">Clinical note</button><button id="bL" aria-pressed="true">Labels</button><button id="bR" aria-pressed="false">Auto-rotate</button><button id="bX">Reset view</button></div>
+</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const stage=document.getElementById('stage'),info=document.getElementById('info');
+if(!window.THREE||!THREE.OrbitControls){info.textContent='The 3D library did not load. Check your connection and reload.';}else{
+const T=THREE,V=(x,y,z)=>new T.Vector3(x,y,z),Y=V(0,1,0);
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(35,1,.1,100);
+const ren=new T.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));stage.appendChild(ren.domElement);
+scene.add(new T.HemisphereLight(0xffffff,0x8a7560,.75));
+const sun=new T.DirectionalLight(0xffffff,.55);sun.position.set(3,6,8);scene.add(sun);
+const mat=(c,r=.5,m=0)=>new T.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const part=new T.Group();scene.add(part);let host=part;
+const add=(g,m,p)=>{const o=new T.Mesh(g,m);if(p)o.position.copy(p);host.add(o);return o};
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+
+const R=2,C=V(.22,.12,1).normalize(),CUT=50*Math.PI/180;
+const fib=(n)=>Array.from({length:n},(_,i)=>{const y=1-2*(i+.5)/n,r=Math.sqrt(1-y*y),a=i*2.399963;return V(Math.cos(a)*r,y,Math.sin(a)*r)});
+function inst(geo,color,list,rough){const m=new T.InstancedMesh(geo,mat(color,rough),list.length),d=new T.Object3D();
+ list.forEach((e,i)=>{d.position.copy(e.p);d.quaternion.setFromUnitVectors(Y,e.n||Y);d.updateMatrix();m.setMatrixAt(i,d.matrix)});host.add(m);return m}
+
+// phospholipid monolayer: heads out, tails in
+const heads=fib(1250).filter(d=>d.angleTo(C)>CUT).map(n=>({p:n.clone().multiplyScalar(R),n}));
+const tailGeo=new T.CylinderGeometry(.018,.018,.34,5);
+// rim of the cut
+const u=V(0,1,0).cross(C).normalize(),w=C.clone().cross(u);
+const rimDir=a=>C.clone().multiplyScalar(Math.cos(CUT)).addScaledVector(u,Math.sin(CUT)*Math.cos(a)).addScaledVector(w,Math.sin(CUT)*Math.sin(a));
+const tails=heads.map(h=>({p:h.n.clone().multiplyScalar(R-.22),n:h.n}));
+const pos=[];const N=120;
+for(let i=0;i<N;i++){const a=rimDir(i/N*Math.PI*2),b=rimDir((i+1)/N*Math.PI*2);
+ const q=[a.clone().multiplyScalar(R-.03),b.clone().multiplyScalar(R-.03),b.clone().multiplyScalar(R-.45),a.clone().multiplyScalar(R-.45)];
+ [0,1,2,0,2,3].forEach(k=>pos.push(q[k].x,q[k].y,q[k].z));
+ heads.push({p:a.clone().multiplyScalar(R),n:a});
+ tails.push({p:a.clone().multiplyScalar(R-.23).addScaledVector(C,.025),n:a});}
+const rg=new T.BufferGeometry();rg.setAttribute('position',new T.Float32BufferAttribute(pos,3));rg.computeVertexNormals();
+const rm=mat(0xf3ead2,.8);rm.side=T.DoubleSide;add(rg,rm);
+inst(new T.SphereGeometry(.096,12,10),0x55c2b4,heads,.35);
+inst(tailGeo,0xc49a5a,tails,.7);
+// inner lining closes the shell
+const lg=new T.SphereGeometry(R-.45,72,48,0,Math.PI*2,CUT,Math.PI-CUT);
+const lm=mat(0xf3ead2,.9);lm.side=T.DoubleSide;add(lg,lm).quaternion.setFromUnitVectors(Y,C);
+
+// free cholesterol in the coat
+const chol=fib(46).map(n=>n.applyAxisAngle(Y,.6)).filter(d=>d.angleTo(C)>CUT+.15).map(n=>({p:n.clone().multiplyScalar(R+.11),n}));
+inst(new T.CylinderGeometry(.085,.095,.13,14),0xf2792b,chol,.45);
+inst(new T.CylinderGeometry(.032,.032,.135,10),0xa84a12,chol,.6);
+
+// core: TAG (yellow, majority) and cholesteryl esters (orange)
+const tag=[],ce=[],hollow=C.clone().multiplyScalar(1.45),S=.26;
+for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++)for(let k=-6;k<=6;k++){
+ const p=V((i+(k&1)*.5)*S,(j+(k&1)*.5)*S,k*S*.9).add(V(rnd()-.5,rnd()-.5,rnd()-.5).multiplyScalar(.05));
+ if(p.length()>R-.6||p.distanceTo(hollow)<1.2)continue;(rnd()<.28?ce:tag).push({p})}
+tag.sort(()=>rnd()-.5);
+const tagMesh=inst(new T.SphereGeometry(.15,12,10),0xffd21f,tag,.95);
+inst(new T.SphereGeometry(.15,12,10),0xff8a1e,ce,.95);
+
+// apoproteins
+function apo(dir,color,sx,sy,roll){const n=dir.clone().normalize(),o=add(new T.SphereGeometry(1,32,20),mat(color,.55),n.clone().multiplyScalar(R+.07));
+ o.scale.set(sx,sy,.17);o.quaternion.setFromUnitVectors(V(0,0,1),n);o.rotateZ(roll||0);const a=n.multiplyScalar(R+.2);a.mesh=o;return a}
+const aB=apo(V(-.5,.82,.3),0x1f5fa8,.85,.28,.55);
+const aC=apo(V(-.97,.08,.3),0x6b2f8f,.38,.45);
+const aE=apo(V(-.62,-.62,.5),0x14849a,.42,.45);
+
+// stand
+host=scene;
+const navy=mat(0x1b2f5c,.4);
+add(new T.BoxGeometry(3.9,.45,2.8),navy,V(0,-3.35,0));
+const pole=add(new T.CylinderGeometry(.13,.13,1.3,20),mat(0xc8ccd2,.3,.8),V(0,-2.6,0));
+const cv=document.createElement('canvas');cv.width=1024;cv.height=480;const x=cv.getContext('2d');
+x.fillStyle='#fff';x.fillRect(0,0,1024,480);x.fillStyle='#111';x.textAlign='center';
+x.font='bold 82px sans-serif';x.fillText('VLDL MODEL',512,115);x.font='42px sans-serif';x.fillText('(Very Low Density Lipoprotein)',512,182);
+x.textAlign='left';x.font='40px sans-serif';
+x.fillText('– Inner Core: TAG & Cholesteryl Esters',75,285);x.fillText('– Outer Coat: Phospholipids, Free Cholesterol,',75,355);x.fillText('Apo B-100, Apo C-II, Apo E',340,412);
+const tx=new T.CanvasTexture(cv);tx.anisotropy=8;
+const white=mat(0xffffff,.5),face=new T.MeshBasicMaterial({map:tx});
+const pl=add(new T.BoxGeometry(3,1.4,.1),[white,white,white,white,face,white],V(0,-3.38,1.52));
+for(const sx of[-1,1])for(const sy of[-1,1])add(new T.SphereGeometry(.05,12,8),mat(0x999fa8,.3,.8),V(sx*1.37,pl.position.y+sy*.58,1.58));
+
+// labels on clear pins
+host=part;
+const tip=d=>d.clone().multiplyScalar(R-.6);
+const data=[
+ ['Apo B-100',aB,V(-1.55,2.85,.8),'<b>ApoB-100</b> is structural and essential for assembling VLDL. It stays on the particle through IDL and LDL.'],
+ ['Apo C-II',aC,V(-3,.6,.9),'<b>ApoC-II</b> activates lipoprotein lipase (LPL), the enzyme that breaks down the triglycerides.'],
+ ['Apo E',aE,V(-2.55,-1.75,1.5),'<b>ApoE</b> helps the liver take up remnant particles such as IDL.'],
+ ['TAG (Triglycerides)',V(.1,.55,.45),V(1.1,2.8,1),'<b>Triglycerides (yellow)</b> are the main cargo, about 50–65% of VLDL. The liver makes them itself (endogenous).'],
+ ['Cholesteryl Esters',V(.65,.15,.5),V(2.4,1.85,1.4),'<b>Cholesteryl esters (orange)</b> share the core with the triglycerides, in a smaller amount.'],
+ ['Outer Coat: Phospholipids',V(1.6,-.8,.9),V(2.5,-1.55,1.4),'<b>Surface:</b> a single layer of phospholipids, with free cholesterol (small orange rings) and proteins.']];
+const labels=data.map(([name,a,end,text])=>{const d=end.clone().sub(a),len=d.length();
+ const pin=add(new T.CylinderGeometry(.025,.025,len,8),new T.MeshStandardMaterial({color:0xdfefff,transparent:true,opacity:.75,roughness:.1}),a.clone().add(end).multiplyScalar(.5));
+ pin.quaternion.setFromUnitVectors(Y,d.normalize());
+ const el=document.createElement('button');el.className='tag';el.textContent=name;el.onclick=()=>info.innerHTML=text;stage.appendChild(el);return{el,pin,end,name}});
+
+// LPL enzyme and released fatty acids
+const lpl=add(new T.TorusGeometry(.34,.17,14,24,Math.PI*1.45),mat(0xd6457a,.45),V(-2.55,.2,.8));lpl.rotation.z=.8;
+const faN=fib(36),fa=faN.map(()=>add(new T.SphereGeometry(.1,10,8),mat(0xffd21f,.6)));
+const lplTag=document.createElement('button');lplTag.className='tag';lplTag.textContent='LPL';stage.appendChild(lplTag);
+lplTag.onclick=()=>info.innerHTML='<b>Lipoprotein lipase (LPL)</b> sits in muscle and fat capillaries. ApoC-II switches it on.';
+// stages: size, share of yellow beads left, apoproteins present
+const ST=[
+ {b:'Liver',w:'VLDL · made in the liver',s:1,f:1,c:1,e:1,t:'<b>1. Packaging.</b> The liver packs its own (endogenous) triglycerides into VLDL, built around ApoB-100, and releases it into the blood.'},
+ {b:'Blood',w:'VLDL · in the blood',s:1,f:1,c:1,e:1,t:'<b>2. Transport.</b> VLDL carries the triglycerides to muscle and fat tissue.'},
+ {b:'LPL',w:'VLDL · muscle and fat capillaries',s:.9,f:.55,c:1,e:1,t:'<b>3. Unloading.</b> ApoC-II activates LPL. LPL breaks triglycerides into fatty acids, which cells use for energy or store.'},
+ {b:'IDL',w:'IDL · remnant',s:.77,f:.25,c:0,e:1,t:'<b>4. Shrinking.</b> Having lost triglycerides, the particle is now IDL. ApoE helps the liver clear some of it.'},
+ {b:'LDL',w:'LDL · "bad" cholesterol',s:.62,f:.06,c:0,e:0,t:'<b>4, continued.</b> The rest of the IDL becomes LDL. It is rich in cholesteryl esters and keeps ApoB-100.'}];
+const intro=info.innerHTML,where=document.getElementById('where'),bP=document.getElementById('bP'),bC=document.getElementById('bC');
+let cur=ST[0],timer=0,size1=1,frac=1;
+const stepBtns=ST.map((q,i)=>{const b=document.createElement('button');b.textContent=(i+1)+' '+q.b;b.setAttribute('aria-pressed','false');
+ b.onclick=()=>{stop();go(i)};document.getElementById('steps').appendChild(b);return b});
+function go(i){cur=ST[i];where.textContent=cur.w;info.innerHTML=cur.t;bC.setAttribute('aria-pressed','false');
+ stepBtns.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))}
+function stop(){clearInterval(timer);timer=0;bP.textContent='▶ Play journey'}
+bP.onclick=()=>{if(timer)return stop();let i=0;go(0);bP.textContent='❚❚ Pause';timer=setInterval(()=>{if(++i>=ST.length)return stop();go(i)},6000)};
+bC.onclick=()=>{stop();const on=bC.getAttribute('aria-pressed')!=='true';bC.setAttribute('aria-pressed',on);
+ info.innerHTML=on?'<b>Clinical note.</b> High VLDL means high triglycerides and is linked to a greater risk of atherosclerosis and heart disease. It is often raised by obesity, diabetes, excess alcohol, and high sugar or refined-carb intake.':cur.t};
+const gone={'Apo C-II':'c','Apo E':'e'};
+
+const ctr=new T.OrbitControls(cam,ren.domElement);ctr.enableDamping=true;ctr.enablePan=false;ctr.autoRotateSpeed=2;
+let dist=14;
+function reset(){ctr.target.set(0,-.55,0);cam.position.set(0,1.6,dist);ctr.update()}
+function size(){const W=stage.clientWidth,H=stage.clientHeight;ren.setSize(W,H);cam.aspect=W/H;cam.updateProjectionMatrix();
+ const t=Math.tan(cam.fov*Math.PI/360);dist=Math.max(4.1/t,3.5/(t*cam.aspect));ctr.minDistance=5;ctr.maxDistance=dist*1.8}
+size();reset();new ResizeObserver(()=>{size();reset()}).observe(stage);
+let show=true;const bL=document.getElementById('bL'),bR=document.getElementById('bR');
+bL.onclick=()=>{show=!show;bL.setAttribute('aria-pressed',show)};
+bR.onclick=()=>{ctr.autoRotate=!ctr.autoRotate;bR.setAttribute('aria-pressed',ctr.autoRotate)};
+document.getElementById('bX').onclick=()=>{stop();go(0);stepBtns[0].setAttribute('aria-pressed','false');info.innerHTML=intro;reset()};
+(function loop(t){requestAnimationFrame(loop);ctr.update();
+ size1+=(cur.s-size1)*.05;frac+=(cur.f-frac)*.03;part.scale.setScalar(size1);tagMesh.count=Math.round(tag.length*frac);
+ const top=-R*size1+.05,bot=-3.2;pole.scale.y=(top-bot)/1.3;pole.position.y=(top+bot)/2;
+ aC.mesh.visible=!!cur.c;aE.mesh.visible=!!cur.e;
+ const on=cur===ST[2];lpl.visible=on;
+ fa.forEach((o,i)=>{o.visible=on;const k=((t||0)/3000+i/36*7)%1;o.position.copy(faN[i]).multiplyScalar(2.1+k*1.3)});
+ ren.render(scene,cam);
+ const W=stage.clientWidth,H=stage.clientHeight;
+ const place=(el,p)=>{const q=p.clone().multiplyScalar(size1).project(cam),m=el.offsetWidth/2+4;
+  el.style.left=Math.max(m,Math.min(W-m,(q.x+1)/2*W))+'px';el.style.top=Math.max(14,(1-q.y)/2*H)+'px'};
+ lplTag.hidden=!(on&&show);if(!lplTag.hidden)place(lplTag,V(-2.6,-.45,.8));
+ labels.forEach(l=>{const here=!gone[l.name]||!!cur[gone[l.name]];
+  l.pin.visible=show&&here;l.el.hidden=!(show&&here&&l.end.dot(cam.position)>-4);if(!l.el.hidden)place(l.el,l.end);})})();
+}
+</script>
+
+</body>
+</html>
